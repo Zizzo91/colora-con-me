@@ -1,0 +1,1275 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ff6b6b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="Disegna i contorni o carica un disegno e coloralo con il dito o con il mouse.">
+<title>Colora con me 🎨</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #fff5e9;
+    --panel: #ffffff;
+    --ink: #22232b;
+    --accent: #ff6b6b;
+    --accent-soft: #ffe1df;
+    --border: #f0e3d6;
+    --shadow: 0 6px 22px rgba(90, 60, 40, .10);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button, input { font: inherit; }
+  button { cursor: pointer; border: 0; background: none; color: inherit; }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* ---- barra superiore ---- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+    background: var(--panel);
+    border-bottom: 2px solid var(--border);
+    flex: 0 0 auto;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; white-space: nowrap; }
+  .logo { font-size: 24px; }
+  .spacer { flex: 1; }
+  .top-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .mode-switch {
+    display: flex;
+    background: var(--bg);
+    border-radius: 999px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .mode-btn {
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 14px;
+    color: #7a6f68;
+    white-space: nowrap;
+    transition: background .15s, color .15s;
+  }
+  .mode-btn.active { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(255,107,107,.35); }
+  .icon-btn {
+    min-width: 42px; height: 42px;
+    border-radius: 14px;
+    background: var(--bg);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    border: 2px solid transparent;
+    transition: transform .1s, background .15s;
+  }
+  .icon-btn:active { transform: scale(.92); }
+  .icon-btn.dim { opacity: .35; pointer-events: none; }
+  .lock-btn { position: relative; overflow: hidden; }
+  .lock-btn.pressing::after {
+    content: ""; position: absolute; inset: 0;
+    background: var(--accent-soft);
+    transform-origin: left center;
+    animation: hold 1.6s linear forwards;
+  }
+  @keyframes hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  body.locked .top-actions, body.locked #drawDock { display: none; }
+
+  /* ---- foglio da colorare ---- */
+  .workspace { flex: 1 1 auto; min-height: 0; display: flex; }
+  .stage-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .stage {
+    position: relative;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: var(--shadow), 0 0 0 2px #efe5da;
+    overflow: hidden;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+
+  /* ---- barra degli strumenti ---- */
+  .dock {
+    flex: 0 0 auto;
+    background: var(--panel);
+    border-top: 2px solid var(--border);
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 -4px 20px rgba(90,60,40,.06);
+  }
+  .hidden { display: none !important; }
+  .tool-row, .size-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tool {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 13px;
+    border-radius: 14px;
+    font-weight: 700; font-size: 14px;
+    background: var(--bg);
+    border: 2px solid transparent;
+    transition: transform .1s, background .15s;
+  }
+  .tool:active { transform: scale(.95); }
+  .tool.active { background: var(--accent-soft); border-color: var(--accent); color: #c83e4d; }
+  .tool span { font-size: 13px; }
+  .palette-row {
+    display: flex; gap: 8px; align-items: center;
+    overflow-x: auto;
+    padding: 2px 2px 4px;
+    scrollbar-width: none;
+  }
+  .palette-row::-webkit-scrollbar { display: none; }
+  .swatch {
+    flex: 0 0 auto;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,.16);
+    transition: transform .12s, box-shadow .12s;
+  }
+  .swatch:active { transform: scale(.88); }
+  .swatch.active { transform: scale(1.14); box-shadow: 0 0 0 3px var(--accent), 0 3px 8px rgba(0,0,0,.2); }
+  .size-label { font-size: 12px; font-weight: 700; color: #8b7d73; margin-right: 2px; }
+  .size-btn {
+    width: 38px; height: 38px;
+    border-radius: 12px;
+    background: var(--bg);
+    border: 2px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .size-btn i {
+    display: block; border-radius: 50%; background: var(--ink);
+  }
+  .size-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+  .custom-color {
+    position: relative;
+    width: 38px; height: 38px;
+    border-radius: 12px;
+    background: var(--bg);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .custom-color input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .mini-btn {
+    padding: 8px 11px;
+    border-radius: 12px;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    font-size: 13px; font-weight: 700;
+    white-space: nowrap;
+  }
+  .mini-btn:active { transform: scale(.96); }
+  .mini-btn.danger { color: #c83e4d; }
+  .upload-opts {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    font-size: 12px; color: #6d625b;
+    border-top: 1px dashed var(--border);
+    padding-top: 8px;
+  }
+  .upload-opts label { display: inline-flex; align-items: center; gap: 5px; }
+  .upload-opts input[type=range] { width: 90px; accent-color: var(--accent); }
+
+  /* ---- galleria ---- */
+  .modal {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(34,35,43,.55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .modal-card {
+    width: min(760px, 100%);
+    max-height: min(86dvh, 780px);
+    background: var(--panel);
+    border-radius: 22px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,.28);
+  }
+  .modal-head {
+    display: flex; align-items: center; padding: 14px 18px;
+    border-bottom: 2px solid var(--border);
+  }
+  .modal-head h2 { margin: 0; font-size: 19px; }
+  .gallery-grid {
+    padding: 16px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 14px;
+  }
+  .gcard {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 8px;
+    border-radius: 16px;
+    background: var(--bg);
+    border: 2px solid transparent;
+  }
+  .gcard:hover { border-color: var(--accent); }
+  .gcard canvas, .gcard .thumb {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: contain;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .gcard .gname { font-size: 12px; font-weight: 700; text-align: center; word-break: break-word; }
+  .gcard .del {
+    position: absolute; top: 4px; right: 4px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: #fff; color: #c83e4d;
+    box-shadow: 0 2px 6px rgba(0,0,0,.18);
+    font-size: 15px; font-weight: 800;
+  }
+  .gallery-section {
+    grid-column: 1 / -1;
+    font-size: 13px; font-weight: 800; color: #8b7d73;
+    text-transform: uppercase; letter-spacing: .06em;
+    margin: 4px 0 -6px;
+  }
+
+  .toast {
+    position: fixed; z-index: 80;
+    left: 50%; bottom: 24px;
+    transform: translate(-50%, 20px);
+    background: #22232b; color: #fff;
+    padding: 11px 18px; border-radius: 999px;
+    font-size: 14px; font-weight: 600;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    max-width: 90vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (min-width: 720px) {
+    .brand { font-size: 20px; }
+    .swatch { width: 44px; height: 44px; }
+    .tool span { font-size: 14px; }
+    .stage-wrap { padding: 18px; }
+  }
+  @media (max-width: 460px) {
+    .brand span:last-child { font-size: 15px; }
+    .logo { font-size: 20px; }
+    .mode-btn { padding: 7px 10px; font-size: 13px; }
+    .tool { padding: 8px 10px; }
+    .tool span { display: none; }
+    .swatch { width: 38px; height: 38px; }
+    .mini-btn { padding: 7px 9px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="logo">🎨</span><span>Colora con me</span></div>
+    <div class="top-actions">
+      <div class="mode-switch" id="modeSwitch">
+        <button class="mode-btn active" data-mode="color">🖍️ Colora</button>
+        <button class="mode-btn" data-mode="draw">✏️ Disegna</button>
+      </div>
+      <button class="icon-btn" id="galleryBtn" title="Galleria disegni">🖼️</button>
+    </div>
+    <button class="icon-btn lock-btn" id="lockBtn" title="Blocca / tieni premuto per sbloccare">🔓</button>
+  </header>
+
+  <main class="workspace">
+    <div class="stage-wrap" id="stageWrap">
+      <div class="stage" id="stage">
+        <canvas id="colorLayer"></canvas>
+        <canvas id="lineLayer"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <!-- Strumenti per colorare -->
+  <section class="dock" id="colorDock">
+    <div class="tool-row">
+      <button class="tool active" data-tool="brush">🖌️ <span>Pennello</span></button>
+      <button class="tool" data-tool="fill">🪣 <span>Secchiello</span></button>
+      <button class="tool" data-tool="erase">🧽 <span>Gomma</span></button>
+      <div class="spacer"></div>
+      <button class="icon-btn dim" id="undoBtn" title="Annulla">↩️</button>
+      <button class="icon-btn dim" id="redoBtn" title="Ripeti">↪️</button>
+    </div>
+    <div class="palette-row" id="palette"></div>
+    <div class="size-row">
+      <span class="size-label">Tratto</span>
+      <button class="size-btn" data-size="0"><i style="width:9px;height:9px"></i></button>
+      <button class="size-btn active" data-size="1"><i style="width:18px;height:18px"></i></button>
+      <button class="size-btn" data-size="2"><i style="width:29px;height:29px"></i></button>
+      <label class="custom-color" title="Scegli un altro colore">🌈<input type="color" id="customColor" value="#ff4d6d"></label>
+      <div class="spacer"></div>
+      <button class="mini-btn" id="clearColorsBtn">🧹 Pulisci</button>
+      <button class="mini-btn" id="savePngBtn">💾 Salva</button>
+    </div>
+  </section>
+
+  <!-- Strumenti per creare i contorni -->
+  <section class="dock hidden" id="drawDock">
+    <div class="tool-row">
+      <button class="tool active" data-dtool="pen">✏️ <span>Penna nera</span></button>
+      <button class="tool" data-dtool="erase">🧽 <span>Gomma</span></button>
+      <div class="spacer"></div>
+      <button class="icon-btn dim" id="drawUndoBtn" title="Annulla">↩️</button>
+      <button class="icon-btn dim" id="drawRedoBtn" title="Ripeti">↪️</button>
+    </div>
+    <div class="size-row">
+      <span class="size-label">Spessore</span>
+      <button class="size-btn" data-dsize="0"><i style="width:5px;height:5px"></i></button>
+      <button class="size-btn active" data-dsize="1"><i style="width:11px;height:11px"></i></button>
+      <button class="size-btn" data-dsize="2"><i style="width:20px;height:20px"></i></button>
+      <div class="spacer"></div>
+      <button class="mini-btn" id="uploadBtn">📥 Carica immagine</button>
+      <button class="mini-btn" id="saveLineBtn">💾 Salva in galleria</button>
+      <button class="mini-btn danger" id="clearLinesBtn">🗑️ Foglio vuoto</button>
+    </div>
+    <div class="upload-opts">
+      <label><input type="checkbox" id="whitenCheck" checked> Rendi trasparente il bianco</label>
+      <label>Soglia <input type="range" id="thresholdRange" min="190" max="252" value="235"> <span id="thresholdVal">235</span></label>
+      <button class="mini-btn" id="reprocessBtn" hidden>Riapplica all'immagine caricata</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+  </section>
+</div>
+
+<div class="modal hidden" id="galleryModal">
+  <div class="modal-card">
+    <div class="modal-head"><h2>🖼️ I tuoi disegni</h2><div class="spacer"></div><button class="icon-btn" id="closeGallery">✕</button></div>
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ===================== Configurazione =====================
+  const COLORS = [
+    '#222222', '#ffffff', '#ef476f', '#ff8c42', '#ffd166', '#06d6a0',
+    '#4cc9f0', '#118ab2', '#8338ec', '#f15bb5', '#9b5de5', '#8d5524',
+    '#adb5bd', '#a2d2ff', '#b5e48c', '#ffb703', '#e63946', '#00bbf9'
+  ];
+  const BRUSH_SIZES = [14, 34, 64];
+  const LINE_SIZES  = [5, 11, 20];
+  const INK = '#1d1d1f';
+  const TAU = Math.PI * 2;
+  const STATE_KEY = 'colora_state_v1';
+  const GALLERY_KEY = 'colora_gallery_v1';
+  const BASE_W = 900, BASE_H = 1200;
+
+  const stage = document.getElementById('stage');
+  const stageWrap = document.getElementById('stageWrap');
+  const colorCanvas = document.getElementById('colorLayer');
+  const lineCanvas = document.getElementById('lineLayer');
+  const colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+  const lineCtx = lineCanvas.getContext('2d', { willReadFrequently: true });
+  const fileInput = document.getElementById('fileInput');
+  const toastEl = document.getElementById('toast');
+
+  const state = {
+    mode: 'color', tool: 'brush', dtool: 'pen',
+    color: COLORS[2], sizeIdx: 1, dsizeIdx: 1,
+    locked: false,
+    W: BASE_W, H: BASE_H,
+    undo: [], redo: [],
+    gallery: [], repoFiles: [],
+    sourceImage: null, sourceName: '',
+    whiten: true, threshold: 235
+  };
+
+  let restoreToken = 0;
+  let activePointer = null;
+  let lastPt = null, midPt = null;
+  let saveTimer = null, toastTimer = null;
+
+  // ===================== Utility =====================
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+  function loadImg(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+  function scaledData(canvas, maxDim) {
+    const scale = Math.min(1, maxDim / Math.max(canvas.width, canvas.height));
+    if (scale === 1) return canvas.toDataURL('image/png');
+    const c = document.createElement('canvas');
+    c.width = Math.round(canvas.width * scale);
+    c.height = Math.round(canvas.height * scale);
+    const x = c.getContext('2d');
+    x.drawImage(canvas, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+  }
+  function layout() {
+    const availW = stageWrap.clientWidth - (window.innerWidth > 720 ? 36 : 24);
+    const availH = stageWrap.clientHeight - (window.innerWidth > 720 ? 36 : 24);
+    const scale = Math.max(0.05, Math.min(availW / state.W, availH / state.H));
+    stage.style.width = Math.floor(state.W * scale) + 'px';
+    stage.style.height = Math.floor(state.H * scale) + 'px';
+  }
+  function resizeCanvases(w, h) {
+    state.W = w; state.H = h;
+    colorCanvas.width = w; colorCanvas.height = h;
+    lineCanvas.width = w; lineCanvas.height = h;
+    colorCtx.fillStyle = '#ffffff';
+    colorCtx.fillRect(0, 0, w, h);
+    layout();
+  }
+
+  // ===================== Cronologia =====================
+  function snapshot() {
+    return {
+      color: colorCanvas.toDataURL('image/png'),
+      line: lineCanvas.toDataURL('image/png'),
+      W: state.W, H: state.H
+    };
+  }
+  function pushUndo() {
+    state.undo.push(snapshot());
+    if (state.undo.length > 25) state.undo.shift();
+    state.redo.length = 0;
+    updateHistoryButtons();
+  }
+  function restore(snap) {
+    if (!snap) return;
+    const token = ++restoreToken;
+    Promise.all([loadImg(snap.color), loadImg(snap.line)]).then(([ci, li]) => {
+      if (token !== restoreToken) return;
+      resizeCanvases(snap.W, snap.H);
+      colorCtx.drawImage(ci, 0, 0, snap.W, snap.H);
+      lineCtx.drawImage(li, 0, 0, snap.W, snap.H);
+      updateHistoryButtons();
+      scheduleSave();
+    }).catch(() => {});
+  }
+  function undo() {
+    if (!state.undo.length) return;
+    state.redo.push(snapshot());
+    restore(state.undo.pop());
+    updateHistoryButtons();
+  }
+  function redo() {
+    if (!state.redo.length) return;
+    state.undo.push(snapshot());
+    restore(state.redo.pop());
+    updateHistoryButtons();
+  }
+  function updateHistoryButtons() {
+    const canUndo = state.undo.length > 0, canRedo = state.redo.length > 0;
+    document.getElementById('undoBtn').classList.toggle('dim', !canUndo);
+    document.getElementById('redoBtn').classList.toggle('dim', !canRedo);
+    document.getElementById('drawUndoBtn').classList.toggle('dim', !canUndo);
+    document.getElementById('drawRedoBtn').classList.toggle('dim', !canRedo);
+  }
+
+  // ===================== Salvataggio automatico =====================
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STATE_KEY, JSON.stringify({
+          W: state.W, H: state.H,
+          color: scaledData(colorCanvas, 700),
+          line: scaledData(lineCanvas, 700)
+        }));
+      } catch (e) { /* memoria piena: i disegni in galleria restano intatti */ }
+    }, 700);
+  }
+  function loadAutoState() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+      if (s && s.color && s.line) {
+        restore({ color: s.color, line: s.line, W: s.W || BASE_W, H: s.H || BASE_H });
+      } else {
+        resizeCanvases(BASE_W, BASE_H);
+      }
+    } catch (e) { resizeCanvases(BASE_W, BASE_H); }
+  }
+  function loadGallery() {
+    try { state.gallery = JSON.parse(localStorage.getItem(GALLERY_KEY) || '[]'); }
+    catch (e) { state.gallery = []; }
+    if (!Array.isArray(state.gallery)) state.gallery = [];
+  }
+  function saveGallery() {
+    try { localStorage.setItem(GALLERY_KEY, JSON.stringify(state.gallery)); }
+    catch (e) { toast('Memoria del telefono piena: elimina qualche disegno dalla galleria'); }
+  }
+  function addCurrentToGallery(name, silent) {
+    const item = {
+      id: 'u' + Date.now() + Math.random().toString(36).slice(2, 6),
+      name: name || 'Disegno ' + (state.gallery.length + 1),
+      w: state.W, h: state.H,
+      data: scaledData(lineCanvas, 1000),
+      thumb: scaledData(lineCanvas, 180)
+    };
+    state.gallery.unshift(item);
+    if (state.gallery.length > 24) state.gallery.length = 24;
+    saveGallery();
+    if (!silent) toast('Salvato nella galleria: ' + item.name);
+    return item;
+  }
+
+  // ===================== Disegno a mano / pennello =====================
+  function eventPos(e) {
+    const r = stage.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (state.W / r.width),
+      y: (e.clientY - r.top) * (state.H / r.height)
+    };
+  }
+  function strokeSegment(ctx, from, ctrl, to, color, size, erase) {
+    ctx.save();
+    if (erase) ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = size;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo(ctrl.x, ctrl.y, to.x, to.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function dot(ctx, p, color, size, erase) {
+    ctx.save();
+    if (erase) ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, size / 2, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  function activeCtx() {
+    if (state.mode === 'draw') return lineCtx;
+    return colorCtx;
+  }
+  function currentBrush() {
+    if (state.mode === 'draw') {
+      const erasing = state.dtool === 'erase';
+      return { color: erasing ? INK : INK, size: LINE_SIZES[state.dsizeIdx], erase: erasing };
+    }
+    const erasing = state.tool === 'erase';
+    return { color: erasing ? '#ffffff' : state.color, size: BRUSH_SIZES[state.sizeIdx], erase: false };
+  }
+
+  stage.addEventListener('contextmenu', e => e.preventDefault());
+  stage.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+    const p = eventPos(e);
+    activePointer = e.pointerId;
+
+    if (state.mode === 'draw') {
+      pushUndo();
+      const b = currentBrush();
+      dot(lineCtx, p, b.color, b.size, b.erase);
+      lastPt = p; midPt = p;
+      return;
+    }
+    if (state.tool === 'fill') {
+      pushUndo();
+      if (bucketFill(p.x, p.y, state.color)) scheduleSave();
+      else { state.undo.pop(); updateHistoryButtons(); }
+      activePointer = null;
+      return;
+    }
+    pushUndo();
+    const b = currentBrush();
+    dot(colorCtx, p, b.color, b.size, false);
+    lastPt = p; midPt = p;
+  });
+
+  stage.addEventListener('pointermove', e => {
+    if (activePointer !== e.pointerId || !lastPt) return;
+    e.preventDefault();
+    const p = eventPos(e);
+    const b = currentBrush();
+    const ctx = activeCtx();
+    const end = { x: (lastPt.x + p.x) / 2, y: (lastPt.y + p.y) / 2 };
+    strokeSegment(ctx, midPt, lastPt, end, b.color, b.size, b.erase);
+    midPt = end; lastPt = p;
+  });
+
+  function endStroke(e) {
+    if (activePointer !== e.pointerId) return;
+    if (lastPt) {
+      const p = eventPos(e);
+      const b = currentBrush();
+      strokeSegment(activeCtx(), midPt, lastPt, p, b.color, b.size, b.erase);
+      scheduleSave();
+    }
+    activePointer = null; lastPt = null; midPt = null;
+  }
+  stage.addEventListener('pointerup', endStroke);
+  stage.addEventListener('pointercancel', endStroke);
+
+  // ===================== Secchiello magico (riempimento) =====================
+  // Riempie tutta la zona racchiusa dai contorni, indipendentemente dal colore
+  // già presente: così si può ricolorare un'area anche dopo aver usato il pennello.
+  function bucketFill(sx, sy, hex) {
+    const W = state.W, H = state.H, N = W * H;
+    const x = Math.round(sx), y = Math.round(sy);
+    if (x < 0 || x >= W || y < 0 || y >= H) return false;
+
+    const colorData = colorCtx.getImageData(0, 0, W, H);
+    const lineData = lineCtx.getImageData(0, 0, W, H).data;
+
+    // Barriere: i contorni + 2 px di margine per sigillare piccoli buchi/antialiasature
+    const barrier = new Uint8Array(N);
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+      const a = lineData[p + 3];
+      if (a > 20) { barrier[i] = 1; continue; }
+      if (a > 4) {
+        const lum = 0.299 * lineData[p] + 0.587 * lineData[p + 1] + 0.114 * lineData[p + 2];
+        if (lum < 170) barrier[i] = 1;
+      }
+    }
+    const blocked = new Uint8Array(N);
+    for (let yy = 0; yy < H; yy++) {
+      for (let xx = 0; xx < W; xx++) {
+        if (!barrier[yy * W + xx]) continue;
+        const y0 = Math.max(0, yy - 2), y1 = Math.min(H - 1, yy + 2);
+        const x0 = Math.max(0, xx - 2), x1 = Math.min(W - 1, xx + 2);
+        for (let ry = y0; ry <= y1; ry++) {
+          const row = ry * W;
+          for (let rx = x0; rx <= x1; rx++) blocked[row + rx] = 1;
+        }
+      }
+    }
+
+    // Tocco tollerante: se cade sulla linea, cerca la prima zona libera entro 12 px
+    let seed = -1;
+    if (!blocked[y * W + x]) seed = y * W + x;
+    else {
+      search: for (let r = 1; r <= 12; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+            const ni = ny * W + nx;
+            if (!blocked[ni]) { seed = ni; break search; }
+          }
+        }
+      }
+    }
+    if (seed < 0) return false;
+
+    const rgb = hexToRgb(hex);
+    const visited = new Uint8Array(N);
+    const queue = new Int32Array(N);
+    let head = 0, tail = 0;
+    queue[tail++] = seed;
+    visited[seed] = 1;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      const p = idx * 4;
+      colorData.data[p] = rgb.r;
+      colorData.data[p + 1] = rgb.g;
+      colorData.data[p + 2] = rgb.b;
+      colorData.data[p + 3] = 255;
+      const cx = idx % W;
+      const cy = (idx - cx) / W;
+      if (cx > 0) { const n = idx - 1; if (!visited[n] && !blocked[n]) { visited[n] = 1; queue[tail++] = n; } }
+      if (cx < W - 1) { const n = idx + 1; if (!visited[n] && !blocked[n]) { visited[n] = 1; queue[tail++] = n; } }
+      if (cy > 0) { const n = idx - W; if (!visited[n] && !blocked[n]) { visited[n] = 1; queue[tail++] = n; } }
+      if (cy < H - 1) { const n = idx + W; if (!visited[n] && !blocked[n]) { visited[n] = 1; queue[tail++] = n; } }
+    }
+    colorCtx.putImageData(colorData, 0, 0);
+    return true;
+  }
+
+  // ===================== Contorni da immagine =====================
+  function applyWhiten(w, h, threshold) {
+    const id = lineCtx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const low = Math.max(0, threshold - 45);
+    const span = Math.max(1, threshold - low);
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3];
+      if (!a) continue;
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const t = Math.min(1, Math.max(0, (lum - low) / span));
+      d[i] = 26; d[i + 1] = 26; d[i + 2] = 28;
+      d[i + 3] = Math.round(a * (1 - t));
+    }
+    lineCtx.putImageData(id, 0, 0);
+  }
+  function useImage(img, name, whiten) {
+    pushUndo();
+    const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    state.sourceImage = img;
+    state.sourceName = name || 'Disegno';
+    resizeCanvases(w, h);
+    lineCtx.drawImage(img, 0, 0, w, h);
+    if (whiten) applyWhiten(w, h, state.threshold);
+    document.getElementById('reprocessBtn').hidden = false;
+    scheduleSave();
+  }
+  function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) { toast('Scegli un file immagine (PNG, JPG, WebP)'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      loadImg(reader.result).then(img => {
+        const name = file.name.replace(/\.[^.]+$/, '');
+        useImage(img, name, state.whiten);
+        addCurrentToGallery(name, true);
+        toast('Caricato e salvato nella galleria: ' + name);
+      }).catch(() => toast('Non riesco a leggere questa immagine'));
+    };
+    reader.readAsDataURL(file);
+  }
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+  document.addEventListener('drop', e => {
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  // ===================== Disegni pronti (generati in codice) =====================
+  function ink(ctx, fn, w = 10) {
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    fn();
+    ctx.restore();
+  }
+  function circlePath(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
+  function cloud(ctx, x, y, s = 1) {
+    ctx.beginPath();
+    ctx.moveTo(x - 65 * s, y + 26 * s);
+    ctx.arc(x - 38 * s, y + 4 * s, 27 * s, Math.PI * 0.75, Math.PI * 1.65);
+    ctx.arc(x + 4 * s, y - 18 * s, 38 * s, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.arc(x + 50 * s, y + 4 * s, 26 * s, Math.PI * 1.45, Math.PI * 0.25);
+    ctx.quadraticCurveTo(x + 72 * s, y + 32 * s, x + 40 * s, y + 32 * s);
+    ctx.lineTo(x - 50 * s, y + 32 * s);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  function star(ctx, cx, cy, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const rad = i % 2 ? r * 0.45 : r;
+      const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  const PRESETS = [
+    { id: 'macchina', name: 'Macchina da corsa', draw(ctx) {
+      ink(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(130, 740);
+        ctx.quadraticCurveTo(120, 620, 190, 600);
+        ctx.lineTo(290, 580);
+        ctx.quadraticCurveTo(360, 460, 440, 450);
+        ctx.lineTo(610, 450);
+        ctx.quadraticCurveTo(690, 470, 735, 575);
+        ctx.lineTo(800, 600);
+        ctx.quadraticCurveTo(850, 625, 840, 740);
+        ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(360, 575);
+        ctx.quadraticCurveTo(390, 490, 450, 485);
+        ctx.lineTo(600, 485);
+        ctx.quadraticCurveTo(660, 495, 690, 575);
+        ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(525, 485); ctx.lineTo(525, 720); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(790, 585); ctx.lineTo(860, 545); ctx.lineTo(875, 570); ctx.lineTo(830, 600); ctx.stroke();
+        [285, 685].forEach(cx => { circlePath(ctx, cx, 740, 95); ctx.stroke(); circlePath(ctx, cx, 740, 45); ctx.stroke(); });
+        ctx.beginPath(); ctx.ellipse(805, 650, 28, 18, -0.3, 0, TAU); ctx.stroke();
+        circlePath(ctx, 420, 655, 48); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(60, 870); ctx.lineTo(840, 870); ctx.stroke();
+        cloud(ctx, 190, 250, 1); cloud(ctx, 700, 200, 0.8);
+      }, 11);
+      ctx.save(); ctx.fillStyle = INK; ctx.font = 'bold 64px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('1', 420, 660); ctx.restore();
+    }},
+    { id: 'gattino', name: 'Gattino', draw(ctx) {
+      ink(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(260, 470); ctx.lineTo(245, 290); ctx.lineTo(370, 365);
+        ctx.quadraticCurveTo(450, 340, 530, 365);
+        ctx.lineTo(655, 290); ctx.lineTo(640, 470);
+        ctx.quadraticCurveTo(690, 570, 620, 650);
+        ctx.quadraticCurveTo(450, 730, 280, 650);
+        ctx.quadraticCurveTo(210, 570, 260, 470);
+        ctx.closePath(); ctx.stroke();
+        circlePath(ctx, 375, 510, 34); ctx.stroke();
+        circlePath(ctx, 525, 510, 34); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(430, 570); ctx.lineTo(470, 570); ctx.lineTo(450, 595); ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(450, 595); ctx.quadraticCurveTo(425, 630, 395, 610);
+        ctx.moveTo(450, 595); ctx.quadraticCurveTo(475, 630, 505, 610);
+        ctx.stroke();
+        [540, 570, 600].forEach((y, i) => {
+          ctx.beginPath();
+          ctx.moveTo(320, y); ctx.lineTo(190, y - 15 + i * 8);
+          ctx.moveTo(580, y); ctx.lineTo(710, y - 15 + i * 8);
+          ctx.stroke();
+        });
+        ctx.beginPath();
+        ctx.moveTo(330, 690);
+        ctx.quadraticCurveTo(250, 800, 280, 980);
+        ctx.quadraticCurveTo(300, 1040, 390, 1040);
+        ctx.lineTo(520, 1040);
+        ctx.quadraticCurveTo(620, 1040, 630, 960);
+        ctx.quadraticCurveTo(650, 800, 570, 690);
+        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(340, 700); ctx.quadraticCurveTo(450, 745, 560, 700); ctx.stroke();
+        circlePath(ctx, 450, 745, 24); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(370, 1040); ctx.lineTo(370, 960); ctx.quadraticCurveTo(400, 930, 430, 960); ctx.lineTo(430, 1040);
+        ctx.moveTo(480, 1040); ctx.lineTo(480, 960); ctx.quadraticCurveTo(510, 930, 540, 960); ctx.lineTo(540, 1040);
+        ctx.moveTo(625, 960); ctx.quadraticCurveTo(770, 990, 745, 830); ctx.quadraticCurveTo(735, 790, 700, 800);
+        ctx.stroke();
+      }, 10);
+    }},
+    { id: 'casetta', name: 'Casetta', draw(ctx) {
+      ink(ctx, () => {
+        ctx.beginPath(); ctx.rect(230, 540, 440, 420); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(175, 555); ctx.lineTo(450, 320); ctx.lineTo(725, 555); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.rect(595, 365, 65, 95); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(390, 960); ctx.lineTo(390, 760);
+        ctx.quadraticCurveTo(450, 690, 510, 760); ctx.lineTo(510, 960); ctx.closePath(); ctx.stroke();
+        circlePath(ctx, 485, 835, 9); ctx.stroke();
+        ctx.beginPath(); ctx.rect(280, 620, 100, 100); ctx.rect(520, 620, 100, 100); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(330, 620); ctx.lineTo(330, 720); ctx.moveTo(280, 670); ctx.lineTo(380, 670);
+        ctx.moveTo(570, 620); ctx.lineTo(570, 720); ctx.moveTo(520, 670); ctx.lineTo(620, 670);
+        ctx.stroke();
+        circlePath(ctx, 765, 220, 60); ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = i * TAU / 8;
+          ctx.beginPath();
+          ctx.moveTo(765 + Math.cos(a) * 82, 220 + Math.sin(a) * 82);
+          ctx.lineTo(765 + Math.cos(a) * 105, 220 + Math.sin(a) * 105);
+          ctx.stroke();
+        }
+        ctx.beginPath(); ctx.moveTo(60, 960); ctx.lineTo(840, 960); ctx.stroke();
+        cloud(ctx, 200, 215, 0.9);
+      }, 10);
+    }},
+    { id: 'fiore', name: 'Fiore gigante', draw(ctx) {
+      ink(ctx, () => {
+        const cx = 450, cy = 420;
+        for (let i = 0; i < 8; i++) {
+          const a = i * TAU / 8 - Math.PI / 2;
+          ctx.save();
+          ctx.translate(cx + Math.cos(a) * 155, cy + Math.sin(a) * 155);
+          ctx.rotate(a + Math.PI / 2);
+          ctx.beginPath(); ctx.ellipse(0, 0, 66, 102, 0, 0, TAU); ctx.stroke();
+          ctx.restore();
+        }
+        circlePath(ctx, cx, cy, 105); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(430, 525); ctx.quadraticCurveTo(420, 760, 450, 1030);
+        ctx.moveTo(470, 525); ctx.quadraticCurveTo(460, 760, 470, 1030);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(425, 720); ctx.quadraticCurveTo(280, 630, 235, 760); ctx.quadraticCurveTo(320, 840, 425, 760); ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(465, 840); ctx.quadraticCurveTo(610, 750, 655, 880); ctx.quadraticCurveTo(570, 960, 465, 880); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(90, 1030); ctx.lineTo(810, 1030); ctx.stroke();
+        circlePath(ctx, 200, 250, 27); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(175, 215, 25, 17, -0.5, 0, TAU); ctx.ellipse(225, 215, 25, 17, 0.5, 0, TAU); ctx.stroke();
+      }, 10);
+    }},
+    { id: 'razzo', name: 'Razzo nello spazio', draw(ctx) {
+      ink(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(450, 170);
+        ctx.quadraticCurveTo(575, 300, 575, 470);
+        ctx.lineTo(575, 790); ctx.lineTo(325, 790); ctx.lineTo(325, 470);
+        ctx.quadraticCurveTo(325, 300, 450, 170);
+        ctx.closePath(); ctx.stroke();
+        circlePath(ctx, 450, 460, 78); ctx.stroke();
+        circlePath(ctx, 450, 460, 54); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(325, 650); ctx.quadraticCurveTo(230, 720, 220, 850); ctx.lineTo(325, 790); ctx.closePath(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(575, 650); ctx.quadraticCurveTo(670, 720, 680, 850); ctx.lineTo(575, 790); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.rect(345, 790, 210, 50); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(380, 840); ctx.quadraticCurveTo(450, 1060, 520, 840); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(415, 840); ctx.quadraticCurveTo(450, 970, 485, 840); ctx.stroke();
+        star(ctx, 180, 260, 28); star(ctx, 720, 330, 32);
+        star(ctx, 730, 680, 22); star(ctx, 170, 620, 24);
+      }, 10);
+    }},
+    { id: 'dinosauro', name: 'Dinosauro', draw(ctx) {
+      ink(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(210, 950); ctx.lineTo(210, 860);
+        ctx.quadraticCurveTo(120, 820, 110, 690);
+        ctx.quadraticCurveTo(180, 740, 265, 715);
+        ctx.quadraticCurveTo(260, 540, 390, 500);
+        ctx.quadraticCurveTo(470, 480, 520, 400);
+        ctx.quadraticCurveTo(540, 300, 650, 300);
+        ctx.quadraticCurveTo(770, 300, 790, 390);
+        ctx.quadraticCurveTo(800, 450, 720, 470);
+        ctx.lineTo(620, 470);
+        ctx.quadraticCurveTo(650, 570, 620, 690);
+        ctx.quadraticCurveTo(600, 810, 620, 950);
+        ctx.lineTo(530, 950); ctx.lineTo(530, 830);
+        ctx.lineTo(370, 830); ctx.lineTo(370, 950);
+        ctx.closePath(); ctx.stroke();
+        circlePath(ctx, 670, 370, 26); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(700, 430); ctx.quadraticCurveTo(745, 450, 780, 420); ctx.stroke();
+        [[330, 545], [395, 495], [465, 465]].forEach(([x, y]) => {
+          ctx.beginPath(); ctx.moveTo(x - 25, y + 20); ctx.lineTo(x, y - 35); ctx.lineTo(x + 30, y + 15); ctx.stroke();
+        });
+        ctx.beginPath();
+        ctx.moveTo(450, 640); ctx.quadraticCurveTo(540, 660, 610, 630);
+        ctx.moveTo(455, 710); ctx.quadraticCurveTo(540, 730, 605, 700);
+        ctx.stroke();
+      }, 10);
+    }}
+  ];
+  PRESETS.forEach(p => {
+    const orig = p.draw;
+    p.draw = (ctx, w, h) => {
+      ctx.save();
+      ctx.scale(w / BASE_W, h / BASE_H);
+      orig(ctx);
+      ctx.restore();
+    };
+  });
+
+  function loadPreset(p) {
+    pushUndo();
+    resizeCanvases(BASE_W, BASE_H);
+    p.draw(lineCtx, BASE_W, BASE_H);
+    state.sourceImage = null;
+    document.getElementById('reprocessBtn').hidden = true;
+    scheduleSave();
+    closeGallery();
+    toast('Pronto da colorare: ' + p.name);
+  }
+
+  // ===================== Galleria =====================
+  async function probeRepoDrawings() {
+    const found = [];
+    try {
+      const r = await fetch('assets/disegni/manifest.json');
+      if (r.ok) {
+        const list = await r.json();
+        if (Array.isArray(list)) list.forEach(f => found.push('assets/disegni/' + f));
+      }
+    } catch (_) {}
+    if (!found.length) {
+      for (let n = 1; n <= 12; n++) {
+        let ok = false;
+        for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'svg']) {
+          const url = `assets/disegni/${n}.${ext}`;
+          try {
+            const res = await fetch(url, { method: 'HEAD' });
+            if (res.ok) { found.push(url); ok = true; break; }
+          } catch (_) {}
+        }
+        if (!ok) break;
+      }
+    }
+    state.repoFiles = found;
+    if (found.length) renderGallery();
+  }
+  function makeCard(name, drawThumb, onPick, onDelete) {
+    const card = document.createElement('div');
+    card.className = 'gcard';
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    const cv = document.createElement('canvas');
+    cv.width = 180; cv.height = 240;
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, 180, 240);
+    if (drawThumb) drawThumb(cx, cv, card);
+    card.appendChild(cv);
+    const label = document.createElement('div');
+    label.className = 'gname';
+    label.textContent = name;
+    card.appendChild(label);
+    if (onDelete) {
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.title = 'Elimina';
+      del.addEventListener('click', e => { e.stopPropagation(); onDelete(); });
+      card.appendChild(del);
+    }
+    card.addEventListener('click', onPick);
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); }
+    });
+    return card;
+  }
+  function thumbFromImage(src) {
+    return (cx, cv, card) => {
+      loadImg(src).then(img => {
+        const s = Math.min(180 / img.naturalWidth, 240 / img.naturalHeight);
+        const w = Math.max(1, Math.round(img.naturalWidth * s));
+        const h = Math.max(1, Math.round(img.naturalHeight * s));
+        cx.drawImage(img, (180 - w) / 2, (240 - h) / 2, w, h);
+        cv.style.aspectRatio = '3 / 4';
+      }).catch(() => { card.style.opacity = '.5'; });
+    };
+  }
+  function renderGallery() {
+    const grid = document.getElementById('galleryGrid');
+    grid.innerHTML = '';
+    const head = txt => {
+      const d = document.createElement('div');
+      d.className = 'gallery-section'; d.textContent = txt;
+      grid.appendChild(d);
+    };
+    head('Disegni pronti');
+    PRESETS.forEach(p => {
+      grid.appendChild(makeCard(p.name, (cx, cv) => p.draw(cx, cv.width, cv.height), () => loadPreset(p)));
+    });
+    if (state.repoFiles.length) {
+      head('Disegni del repository');
+      state.repoFiles.forEach(url => {
+        const name = decodeURIComponent(url.split('/').pop().replace(/\.[^.]+$/, ''));
+        grid.appendChild(makeCard(name, thumbFromImage(url), () => {
+          loadImg(url).then(img => { useImage(img, name, state.whiten); closeGallery(); toast('Disegno caricato: ' + name); });
+        }));
+      });
+    }
+    if (state.gallery.length) {
+      head('I miei disegni salvati');
+      state.gallery.forEach((item, idx) => {
+        grid.appendChild(makeCard(
+          item.name,
+          thumbFromImage(item.thumb || item.data),
+          () => {
+            loadImg(item.data).then(img => {
+              useImage(img, item.name, false);
+              closeGallery();
+              toast('Disegno caricato: ' + item.name);
+            });
+          },
+          () => {
+            if (!confirm('Eliminare "' + item.name + '" dalla galleria?')) return;
+            state.gallery.splice(idx, 1);
+            saveGallery();
+            renderGallery();
+          }
+        ));
+      });
+    }
+  }
+  const galleryModal = document.getElementById('galleryModal');
+  function openGallery() { renderGallery(); galleryModal.classList.remove('hidden'); }
+  function closeGallery() { galleryModal.classList.add('hidden'); }
+  document.getElementById('galleryBtn').addEventListener('click', openGallery);
+  document.getElementById('closeGallery').addEventListener('click', closeGallery);
+  galleryModal.addEventListener('click', e => { if (e.target === galleryModal) closeGallery(); });
+
+  // ===================== Interfaccia =====================
+  function setMode(mode) {
+    if (state.locked) mode = 'color';
+    state.mode = mode;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    document.getElementById('colorDock').classList.toggle('hidden', mode !== 'color');
+    document.getElementById('drawDock').classList.toggle('hidden', mode !== 'draw');
+    stage.style.cursor = mode === 'draw' ? 'crosshair' : (state.tool === 'fill' ? 'cell' : 'crosshair');
+  }
+  document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  // palette
+  const paletteEl = document.getElementById('palette');
+  function selectColor(hex) {
+    state.color = hex;
+    document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.color === hex));
+    document.getElementById('customColor').value = hex;
+  }
+  COLORS.forEach(hex => {
+    const b = document.createElement('button');
+    b.className = 'swatch';
+    b.dataset.color = hex;
+    b.style.background = hex;
+    b.title = hex;
+    b.addEventListener('click', () => selectColor(hex));
+    paletteEl.appendChild(b);
+  });
+  selectColor(state.color);
+  document.getElementById('customColor').addEventListener('input', e => selectColor(e.target.value));
+
+  document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
+    state.tool = b.dataset.tool;
+    document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('active', x === b));
+    stage.style.cursor = state.tool === 'fill' ? 'cell' : 'crosshair';
+  }));
+  document.querySelectorAll('[data-dtool]').forEach(b => b.addEventListener('click', () => {
+    state.dtool = b.dataset.dtool;
+    document.querySelectorAll('[data-dtool]').forEach(x => x.classList.toggle('active', x === b));
+  }));
+  document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => {
+    state.sizeIdx = +b.dataset.size;
+    document.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('active', x === b));
+  }));
+  document.querySelectorAll('[data-dsize]').forEach(b => b.addEventListener('click', () => {
+    state.dsizeIdx = +b.dataset.dsize;
+    document.querySelectorAll('[data-dsize]').forEach(x => x.classList.toggle('active', x === b));
+  }));
+
+  document.getElementById('undoBtn').addEventListener('click', undo);
+  document.getElementById('redoBtn').addEventListener('click', redo);
+  document.getElementById('drawUndoBtn').addEventListener('click', undo);
+  document.getElementById('drawRedoBtn').addEventListener('click', redo);
+
+  document.getElementById('clearColorsBtn').addEventListener('click', () => {
+    if (!confirm('Pulire tutti i colori e ricominciare?')) return;
+    pushUndo();
+    colorCtx.fillStyle = '#ffffff';
+    colorCtx.fillRect(0, 0, state.W, state.H);
+    scheduleSave();
+  });
+  document.getElementById('clearLinesBtn').addEventListener('click', () => {
+    if (!confirm('Svuotare il foglio e i contorni?')) return;
+    pushUndo();
+    resizeCanvases(BASE_W, BASE_H);
+    state.sourceImage = null;
+    document.getElementById('reprocessBtn').hidden = true;
+    scheduleSave();
+    toast('Foglio bianco pronto!');
+  });
+  document.getElementById('uploadBtn').addEventListener('click', () => fileInput.click());
+  document.getElementById('saveLineBtn').addEventListener('click', () => addCurrentToGallery());
+
+  // opzioni di conversione bianco -> trasparente
+  const whitenCheck = document.getElementById('whitenCheck');
+  const thresholdRange = document.getElementById('thresholdRange');
+  const thresholdVal = document.getElementById('thresholdVal');
+  const reprocessBtn = document.getElementById('reprocessBtn');
+  whitenCheck.addEventListener('change', () => { state.whiten = whitenCheck.checked; });
+  thresholdRange.addEventListener('input', () => {
+    state.threshold = +thresholdRange.value;
+    thresholdVal.textContent = thresholdRange.value;
+  });
+  reprocessBtn.addEventListener('click', () => {
+    if (!state.sourceImage) return;
+    useImage(state.sourceImage, state.sourceName, state.whiten);
+    toast('Contorni aggiornati');
+  });
+
+  // salva PNG (bianco + colori + contorni)
+  document.getElementById('savePngBtn').addEventListener('click', () => {
+    const out = document.createElement('canvas');
+    out.width = state.W; out.height = state.H;
+    const x = out.getContext('2d');
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, state.W, state.H);
+    x.drawImage(colorCanvas, 0, 0);
+    x.drawImage(lineCanvas, 0, 0);
+    const a = document.createElement('a');
+    a.href = out.toDataURL('image/png');
+    a.download = 'colora-' + Date.now() + '.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('Disegno salvato come PNG!');
+  });
+
+  // blocco modalità bambino
+  const lockBtn = document.getElementById('lockBtn');
+  let holdTimer = null;
+  function setLocked(v) {
+    state.locked = v;
+    document.body.classList.toggle('locked', v);
+    lockBtn.textContent = v ? '🔒' : '🔓';
+    lockBtn.title = v ? 'Tieni premuto 2 secondi per sbloccare' : 'Blocca per il bambino';
+    if (v) setMode('color');
+    toast(v ? 'Modalità bambino attiva 🔒' : 'Sbloccato 🔓');
+  }
+  lockBtn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { lockBtn.setPointerCapture(e.pointerId); } catch (_) {}
+    if (!state.locked) { setLocked(true); return; }
+    lockBtn.classList.add('pressing');
+    holdTimer = setTimeout(() => {
+      lockBtn.classList.remove('pressing');
+      setLocked(false);
+    }, 1600);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev =>
+    lockBtn.addEventListener(ev, () => {
+      clearTimeout(holdTimer);
+      lockBtn.classList.remove('pressing');
+    })
+  );
+
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', () => setTimeout(layout, 150));
+
+  // ===================== Avvio =====================
+  loadGallery();
+  loadAutoState();
+  setMode('color');
+  probeRepoDrawings();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js', { scope: './' }).catch(() => {});
+  }
+  window.COLORA = { state, PRESETS, loadPreset, undo, redo, bucketFill }; // per debug in console
+})();
+</script>
+</body>
+</html>
