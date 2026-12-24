@@ -21,15 +21,23 @@ apri `index.html` oppure pubblica il repository su GitHub Pages (`main` / root).
 
 ### ✏️ Modalità Disegna (genitore)
 - **✏️ Penna nera** con 3 spessori e **🧽 Gomma** per disegnare i contorni direttamente sullo schermo.
-- **📥 Carica immagine** (o trascina un file sullo schermo): carica un disegno dal telefono/PC.
+- **📥 Carica file** (o trascina un file sullo schermo): carica un disegno dal telefono/PC.
   Il bianco viene reso trasparente automaticamente, così i colori del bambino si vedono sotto
   e i contorni restano sempre neri in primo piano.
   - **Rendi trasparente il bianco** / **Soglia**: regola la conversione; se l'immagine ha già
     uno sfondo trasparente, disattiva l'opzione. Dopo un caricamento puoi premere **Riapplica**.
+- **🔗 Da URL**: incolla il link diretto a un'immagine (oppure trascina il link sullo schermo) e
+  colorala subito, senza scaricarla. L'immagine viene **salvata automaticamente nella galleria**
+  e il link resta nei **Link usati di recente**, quindi non devi reinserirlo ogni volta.
+  - Funziona al meglio se il sito che ospita l'immagine consente l'accesso cross-origin (CORS),
+    come `raw.githubusercontent.com`, Wikimedia o molti CDN: in quel caso hai pennello,
+    secchiello, rimozione del bianco ed esportazione PNG.
+  - Se il sito blocca CORS, l'immagine viene comunque mostrata e si può colorare **a pennello**;
+    secchiello e salvataggio PNG richiedono di scaricare l'immagine e caricarla come file.
 - **💾 Salva in galleria**: salva i contorni attuali per riutilizzarli quando vuoi.
 - **🗑️ Foglio vuoto**: ricomincia da un foglio bianco 3:4.
 - **🖼️ Galleria**: disegni pronti (macchina, gattino, casetta, fiore, razzo, dinosauro),
-  eventuali file in `assets/disegni/` e i tuoi disegni salvati.
+  eventuali file in `assets/disegni/`, i tuoi disegni salvati e i link recenti.
 
 ## Aggiungere disegni al repository (visibili su tutti i dispositivi)
 Metti i file in `assets/disegni/` come `1.png`, `2.png`, ... oppure con un `manifest.json`

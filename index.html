@@ -203,6 +203,37 @@
   }
   .upload-opts label { display: inline-flex; align-items: center; gap: 5px; }
   .upload-opts input[type=range] { width: 90px; accent-color: var(--accent); }
+  .url-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    border-top: 1px dashed var(--border);
+    padding-top: 8px;
+  }
+  .url-input {
+    flex: 1 1 180px; min-width: 0;
+    padding: 9px 12px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .url-input:focus { outline: none; border-color: var(--accent); background: #fff; }
+  .url-chips { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    max-width: 100%;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: #a9323e;
+    font-size: 12px; font-weight: 700;
+    cursor: pointer;
+  }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip:hover { background: #ffd0cd; }
+  .chip .del { padding: 0 0 0 4px; color: inherit; background: none; box-shadow: none; font-size: 12px; width: auto; height: auto; }
 
   /* ---- galleria ---- */
   .modal {
@@ -355,9 +386,16 @@
       <button class="size-btn active" data-dsize="1"><i style="width:11px;height:11px"></i></button>
       <button class="size-btn" data-dsize="2"><i style="width:20px;height:20px"></i></button>
       <div class="spacer"></div>
-      <button class="mini-btn" id="uploadBtn">📥 Carica immagine</button>
+      <button class="mini-btn" id="uploadBtn">📥 Carica file</button>
+      <button class="mini-btn" id="urlToggleBtn">🔗 Da URL</button>
       <button class="mini-btn" id="saveLineBtn">💾 Salva in galleria</button>
       <button class="mini-btn danger" id="clearLinesBtn">🗑️ Foglio vuoto</button>
+    </div>
+    <div class="url-row hidden" id="urlRow">
+      <input class="url-input" type="url" id="urlInput" inputmode="url" autocomplete="off"
+             spellcheck="false" placeholder="Incolla il link dell'immagine (https://...)">
+      <button class="mini-btn" id="loadUrlBtn">Carica</button>
+      <div class="url-chips" id="recentUrls"></div>
     </div>
     <div class="upload-opts">
       <label><input type="checkbox" id="whitenCheck" checked> Rendi trasparente il bianco</label>
@@ -392,6 +430,7 @@
   const TAU = Math.PI * 2;
   const STATE_KEY = 'colora_state_v1';
   const GALLERY_KEY = 'colora_gallery_v1';
+  const URLS_KEY = 'colora_urls_v1';
   const BASE_W = 900, BASE_H = 1200;
 
   const stage = document.getElementById('stage');
@@ -409,8 +448,8 @@
     locked: false,
     W: BASE_W, H: BASE_H,
     undo: [], redo: [],
-    gallery: [], repoFiles: [],
-    sourceImage: null, sourceName: '',
+    gallery: [], repoFiles: [], recentUrls: [],
+    sourceImage: null, sourceName: '', tainted: false,
     whiten: true, threshold: 235
   };
 
@@ -426,13 +465,23 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
   }
-  function loadImg(src) {
+  function loadImg(src, cors) {
     return new Promise((resolve, reject) => {
       const img = new Image();
+      if (cors) img.crossOrigin = 'anonymous';
       img.onload = () => resolve(img);
       img.onerror = reject;
       img.src = src;
     });
+  }
+  function isTainted(img) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 1;
+      c.getContext('2d').drawImage(img, 0, 0, 1, 1);
+      c.toDataURL();
+      return false;
+    } catch (e) { return true; }
   }
   function scaledData(canvas, maxDim) {
     const scale = Math.min(1, maxDim / Math.max(canvas.width, canvas.height));
@@ -466,9 +515,12 @@
 
   // ===================== Cronologia =====================
   function snapshot() {
+    let line = null;
+    try { line = lineCanvas.toDataURL('image/png'); } catch (e) { /* immagine cross-origin senza CORS */ }
     return {
       color: colorCanvas.toDataURL('image/png'),
-      line: lineCanvas.toDataURL('image/png'),
+      line,
+      taintedSrc: (!line && state.tainted && state.sourceImage) ? state.sourceImage.src : null,
       W: state.W, H: state.H
     };
   }
@@ -481,11 +533,17 @@
   function restore(snap) {
     if (!snap) return;
     const token = ++restoreToken;
-    Promise.all([loadImg(snap.color), loadImg(snap.line)]).then(([ci, li]) => {
+    Promise.all([
+      loadImg(snap.color),
+      snap.line ? loadImg(snap.line) : Promise.resolve(null),
+      snap.taintedSrc ? loadImg(snap.taintedSrc, false) : Promise.resolve(null)
+    ]).then(([ci, li, ti]) => {
       if (token !== restoreToken) return;
       resizeCanvases(snap.W, snap.H);
       colorCtx.drawImage(ci, 0, 0, snap.W, snap.H);
-      lineCtx.drawImage(li, 0, 0, snap.W, snap.H);
+      if (li) lineCtx.drawImage(li, 0, 0, snap.W, snap.H);
+      else if (ti) lineCtx.drawImage(ti, 0, 0, snap.W, snap.H);
+      state.tainted = !li && !!ti;
       updateHistoryButtons();
       scheduleSave();
     }).catch(() => {});
@@ -515,10 +573,12 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       try {
-        localStorage.setItem(STATE_KEY, JSON.stringify({
-          W: state.W, H: state.H,
-          color: scaledData(colorCanvas, 700),
-          line: scaledData(lineCanvas, 700)
+        let color = null, line = null;
+        try { color = scaledData(colorCanvas, 700); } catch (e) {}
+        try { line = state.tainted ? null : scaledData(lineCanvas, 700); } catch (e) {}
+        if (color) localStorage.setItem(STATE_KEY, JSON.stringify({
+          W: state.W, H: state.H, color, line,
+          taintedSrc: (!line && state.tainted && state.sourceImage) ? state.sourceImage.src : null
         }));
       } catch (e) { /* memoria piena: i disegni in galleria restano intatti */ }
     }, 700);
@@ -526,8 +586,9 @@
   function loadAutoState() {
     try {
       const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
-      if (s && s.color && s.line) {
-        restore({ color: s.color, line: s.line, W: s.W || BASE_W, H: s.H || BASE_H });
+      if (s && s.color) {
+        restore({ color: s.color, line: s.line || null, taintedSrc: s.taintedSrc || null,
+                  W: s.W || BASE_W, H: s.H || BASE_H });
       } else {
         resizeCanvases(BASE_W, BASE_H);
       }
@@ -543,18 +604,47 @@
     catch (e) { toast('Memoria del telefono piena: elimina qualche disegno dalla galleria'); }
   }
   function addCurrentToGallery(name, silent) {
+    if (state.tainted) return null; // immagine cross-origin non leggibile: niente copia locale
+    let data, thumb;
+    try { data = scaledData(lineCanvas, 1000); thumb = scaledData(lineCanvas, 180); }
+    catch (e) { return null; }
     const item = {
       id: 'u' + Date.now() + Math.random().toString(36).slice(2, 6),
       name: name || 'Disegno ' + (state.gallery.length + 1),
       w: state.W, h: state.H,
-      data: scaledData(lineCanvas, 1000),
-      thumb: scaledData(lineCanvas, 180)
+      data, thumb
     };
     state.gallery.unshift(item);
     if (state.gallery.length > 24) state.gallery.length = 24;
     saveGallery();
     if (!silent) toast('Salvato nella galleria: ' + item.name);
     return item;
+  }
+  function loadRecentUrls() {
+    try { state.recentUrls = JSON.parse(localStorage.getItem(URLS_KEY) || '[]'); }
+    catch (e) { state.recentUrls = []; }
+    if (!Array.isArray(state.recentUrls)) state.recentUrls = [];
+  }
+  function saveRecentUrl(url, name) {
+    state.recentUrls = state.recentUrls.filter(x => x.url !== url);
+    state.recentUrls.unshift({ url, name: name || url });
+    if (state.recentUrls.length > 8) state.recentUrls.length = 8;
+    try { localStorage.setItem(URLS_KEY, JSON.stringify(state.recentUrls)); } catch (e) {}
+    renderRecentUrls();
+  }
+  function renderRecentUrls() {
+    const box = document.getElementById('recentUrls');
+    box.innerHTML = '';
+    state.recentUrls.forEach(item => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.title = item.url;
+      const t = document.createElement('span');
+      t.textContent = '🔗 ' + item.name;
+      b.appendChild(t);
+      b.addEventListener('click', () => loadFromUrl(item.url));
+      box.appendChild(b);
+    });
   }
 
   // ===================== Disegno a mano / pennello =====================
@@ -659,9 +749,15 @@
     const W = state.W, H = state.H, N = W * H;
     const x = Math.round(sx), y = Math.round(sy);
     if (x < 0 || x >= W || y < 0 || y >= H) return false;
-
-    const colorData = colorCtx.getImageData(0, 0, W, H);
-    const lineData = lineCtx.getImageData(0, 0, W, H).data;
+    if (state.tainted) {
+      toast('Questo link non consente il secchiello: usa il pennello o salva l\'immagine come file');
+      return false;
+    }
+    let colorData, lineData;
+    try {
+      colorData = colorCtx.getImageData(0, 0, W, H);
+      lineData = lineCtx.getImageData(0, 0, W, H).data;
+    } catch (e) { return false; }
 
     // Barriere: i contorni + 2 px di margine per sigillare piccoli buchi/antialiasature
     const barrier = new Uint8Array(N);
@@ -747,6 +843,7 @@
   }
   function useImage(img, name, whiten) {
     pushUndo();
+    state.tainted = isTainted(img);
     const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(1, Math.round(img.naturalWidth * scale));
     const h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -754,9 +851,12 @@
     state.sourceName = name || 'Disegno';
     resizeCanvases(w, h);
     lineCtx.drawImage(img, 0, 0, w, h);
-    if (whiten) applyWhiten(w, h, state.threshold);
-    document.getElementById('reprocessBtn').hidden = false;
+    if (whiten && !state.tainted) applyWhiten(w, h, state.threshold);
+    document.getElementById('reprocessBtn').hidden = state.tainted;
     scheduleSave();
+    if (state.tainted) {
+      toast('Link senza permesso CORS: puoi colorare a pennello; per secchiello e salvataggio scarica l\'immagine e caricala come file');
+    }
   }
   function handleFile(file) {
     if (!file || !file.type.startsWith('image/')) { toast('Scegli un file immagine (PNG, JPG, WebP)'); return; }
@@ -771,6 +871,56 @@
     };
     reader.readAsDataURL(file);
   }
+  function normalizeUrl(raw) {
+    let u = (raw || '').trim();
+    if (!u) return null;
+    if (/^data:image\//i.test(u)) return u;
+    if (!/^https?:\/\//i.test(u) && /^[^\s]+\.[^\s]+\/[^\s]+$/.test(u)) u = 'https://' + u;
+    return /^https?:\/\//i.test(u) ? u : null;
+  }
+  function nameFromUrl(url) {
+    try {
+      const p = new URL(url).pathname.split('/').filter(Boolean).pop() || 'Immagine da link';
+      return decodeURIComponent(p).replace(/\.[^.]+$/, '').slice(0, 40);
+    } catch (e) { return 'Immagine da link'; }
+  }
+  async function loadFromUrl(raw) {
+    const url = normalizeUrl(raw);
+    if (!url) { toast('Inserisci un indirizzo immagine valido (https://...)'); return; }
+    const btn = document.getElementById('loadUrlBtn');
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = '…';
+    try {
+      let img;
+      try { img = await loadImg(url, true); }
+      catch (e) {
+        if (url.startsWith('data:')) throw e;
+        img = await loadImg(url, false); // fallback: pennello comunque utilizzabile
+      }
+      const name = nameFromUrl(url);
+      useImage(img, name, state.whiten);
+      saveRecentUrl(url, name);
+      if (!state.tainted) {
+        addCurrentToGallery(name, true);
+        toast('Immagine caricata e salvata nella galleria');
+      }
+      document.getElementById('urlRow').classList.add('hidden');
+      document.getElementById('urlInput').value = '';
+    } catch (e) {
+      toast('Non riesco a aprire questa immagine: controlla il link o carica il file');
+    } finally {
+      btn.disabled = false; btn.textContent = label;
+    }
+  }
+  document.getElementById('urlToggleBtn').addEventListener('click', () => {
+    const row = document.getElementById('urlRow');
+    row.classList.toggle('hidden');
+    if (!row.classList.contains('hidden')) document.getElementById('urlInput').focus();
+  });
+  document.getElementById('loadUrlBtn').addEventListener('click', () => loadFromUrl(document.getElementById('urlInput').value));
+  document.getElementById('urlInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') loadFromUrl(e.target.value);
+  });
   fileInput.addEventListener('change', () => {
     if (fileInput.files[0]) handleFile(fileInput.files[0]);
     fileInput.value = '';
@@ -778,7 +928,13 @@
   ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
   document.addEventListener('drop', e => {
     e.preventDefault();
-    if (e.dataTransfer && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    const dt = e.dataTransfer;
+    if (dt && dt.files && dt.files[0]) handleFile(dt.files[0]);
+    else if (dt) {
+      const text = dt.getData('text/uri-list') || dt.getData('text/plain') || '';
+      const url = text.split('\n').map(s => s.trim()).find(s => /^https?:\/\//i.test(s));
+      if (url) loadFromUrl(url);
+    }
   });
 
   // ===================== Disegni pronti (generati in codice) =====================
@@ -999,6 +1155,7 @@
   function loadPreset(p) {
     pushUndo();
     resizeCanvases(BASE_W, BASE_H);
+    state.tainted = false;
     p.draw(lineCtx, BASE_W, BASE_H);
     state.sourceImage = null;
     document.getElementById('reprocessBtn').hidden = true;
@@ -1116,6 +1273,38 @@
         ));
       });
     }
+    if (state.recentUrls.length) {
+      head('Link usati di recente');
+      const box = document.createElement('div');
+      box.className = 'url-chips';
+      box.style.gridColumn = '1 / -1';
+      state.recentUrls.forEach((item, idx) => {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.title = item.url;
+        const t = document.createElement('span');
+        t.textContent = '🔗 ' + item.name;
+        chip.appendChild(t);
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.textContent = '✕';
+        del.title = 'Rimuovi link';
+        del.addEventListener('click', () => {
+          state.recentUrls.splice(idx, 1);
+          try { localStorage.setItem(URLS_KEY, JSON.stringify(state.recentUrls)); } catch (e) {}
+          renderRecentUrls();
+          renderGallery();
+        });
+        chip.appendChild(del);
+        chip.addEventListener('click', e => {
+          if (e.target === del) return;
+          closeGallery();
+          loadFromUrl(item.url);
+        });
+        box.appendChild(chip);
+      });
+      grid.appendChild(box);
+    }
   }
   const galleryModal = document.getElementById('galleryModal');
   function openGallery() { renderGallery(); galleryModal.classList.remove('hidden'); }
@@ -1188,6 +1377,7 @@
     if (!confirm('Svuotare il foglio e i contorni?')) return;
     pushUndo();
     resizeCanvases(BASE_W, BASE_H);
+    state.tainted = false;
     state.sourceImage = null;
     document.getElementById('reprocessBtn').hidden = true;
     scheduleSave();
@@ -1214,19 +1404,25 @@
 
   // salva PNG (bianco + colori + contorni)
   document.getElementById('savePngBtn').addEventListener('click', () => {
-    const out = document.createElement('canvas');
-    out.width = state.W; out.height = state.H;
-    const x = out.getContext('2d');
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, state.W, state.H);
-    x.drawImage(colorCanvas, 0, 0);
-    x.drawImage(lineCanvas, 0, 0);
-    const a = document.createElement('a');
-    a.href = out.toDataURL('image/png');
-    a.download = 'colora-' + Date.now() + '.png';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast('Disegno salvato come PNG!');
+    if (state.tainted) {
+      toast('Per salvare il PNG, scarica l\'immagine e caricala come file');
+      return;
+    }
+    try {
+      const out = document.createElement('canvas');
+      out.width = state.W; out.height = state.H;
+      const x = out.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, state.W, state.H);
+      x.drawImage(colorCanvas, 0, 0);
+      x.drawImage(lineCanvas, 0, 0);
+      const a = document.createElement('a');
+      a.href = out.toDataURL('image/png');
+      a.download = 'colora-' + Date.now() + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('Disegno salvato come PNG!');
+    } catch (e) { toast('Non riesco a esportare questa immagine'); }
   });
 
   // blocco modalità bambino
@@ -1262,13 +1458,15 @@
 
   // ===================== Avvio =====================
   loadGallery();
+  loadRecentUrls();
+  renderRecentUrls();
   loadAutoState();
   setMode('color');
   probeRepoDrawings();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('service-worker.js', { scope: './' }).catch(() => {});
   }
-  window.COLORA = { state, PRESETS, loadPreset, undo, redo, bucketFill }; // per debug in console
+  window.COLORA = { state, PRESETS, loadPreset, loadFromUrl, undo, redo, bucketFill }; // per debug in console
 })();
 </script>
 </body>

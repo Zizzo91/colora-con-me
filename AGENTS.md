@@ -32,6 +32,13 @@ Coordinate con Pointer Events (`eventPos`): funzionano identicamente per touch, 
 - **Caricamento immagine** (`useImage` / `applyWhiten`): riduce a max 1400 px, adatta `W/H`
   all'immagine e, se attivo, converte i pixel chiari in trasparenza e i rimanenti in inchiostro
   scuro (`threshold` regolabile 190–252, default 235). `sourceImage` permette di riapplicare.
+- **Caricamento da URL** (`loadFromUrl` / `normalizeUrl`): campo in modalità Disegna (o link
+  trascinato sulla pagina). Prova prima `loadImg(url, true)` con `crossOrigin='anonymous'`;
+  se fallisce, ricade su `loadImg(url, false)` e marca `state.tainted = true` tramite `isTainted()`.
+  In modalità tainted: niente `applyWhiten`, `bucketFill`, esportazione PNG né copia in galleria;
+  pennello, cronologia (via `snapshot.taintedSrc`) e autosave (via `STATE_KEY.taintedSrc`)
+  restano funzionanti. Con CORS ok, l'immagine elaborata viene salvata in galleria e l'URL
+  in `colora_urls_v1` (max 8), mostrato sia come chip sia nella sezione «Link usati di recente».
 - **Galleria**: `PRESETS` (6 disegni generati in codice nello spazio 900×1200),
   `assets/disegni/` (probe `manifest.json` oppure `1.png`…`12.svg`), e disegni salvati
   in `localStorage` (`colora_gallery_v1`, max 24, immagini downscalate a 1000 px + thumb 180 px).
@@ -40,7 +47,9 @@ Coordinate con Pointer Events (`eventPos`): funzionano identicamente per touch, 
 - `colora_state_v1` in `localStorage`: snapshot di entrambi i layer (max 700 px) salvati
   con debounce 700 ms; ripristino all'avvio con `restore()`.
 - `colora_gallery_v1`: galleria personale.
-- Cronologia `undo`/`redo` in memoria (max 25 snapshot PNG dataURL di entrambi i layer).
+- `colora_urls_v1`: cronologia degli URL immagine usati (max 8).
+- Cronologia `undo`/`redo` in memoria (max 25 snapshot PNG dataURL di entrambi i layer,
+  con `taintedSrc` di fallback per le immagini cross-origin senza CORS).
 - Blocco modalità bambino: solo di sessione (non persistito), sblocco con pressione prolungata 1,6 s.
 
 ## Pubblicazione
@@ -48,5 +57,5 @@ Source = `main` / root su GitHub Pages. Dopo aver aggiunto file in `assets/diseg
 refresh (⌘⇧R) o incrementare `CACHE` in `service-worker.js`. I 404 dei probe sono normali.
 
 ## Debug in console
-`window.COLORA = { state, PRESETS, loadPreset, undo, redo, bucketFill }`
-es. `COLORA.loadPreset(COLORA.PRESETS[0])`.
+`window.COLORA = { state, PRESETS, loadPreset, loadFromUrl, undo, redo, bucketFill }`
+es. `COLORA.loadPreset(COLORA.PRESETS[0])` oppure `COLORA.loadFromUrl('https://.../disegno.png')`.
