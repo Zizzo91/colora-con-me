@@ -256,13 +256,36 @@
     border-bottom: 2px solid var(--border);
   }
   .modal-head h2 { margin: 0; font-size: 19px; }
+  .gallery-body { flex: 1; overflow-y: auto; }
+  .gallery-tools {
+    padding: 12px 16px 10px;
+    border-bottom: 1px dashed var(--border);
+    background: var(--panel);
+  }
+  .gallery-tools .size-row { padding: 0; }
+  .gallery-tools .url-row, .gallery-tools .upload-opts { padding-top: 8px; }
   .gallery-grid {
     padding: 16px;
-    overflow-y: auto;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
     gap: 14px;
   }
+  .sync-box {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    font-size: 12px;
+  }
+  .sync-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sync-head > span { font-weight: 700; color: #6d625b; }
+  .sync-head > span.on { color: #0a8a5f; }
+  .sync-setup { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  .sync-setup p { margin: 0 0 8px; line-height: 1.45; color: #6d625b; }
+  .sync-setup p a { color: #a9323e; font-weight: 700; }
+  .sync-setup .controls { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sync-setup .url-input { flex: 1 1 200px; }
   .gcard {
     position: relative;
     display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -386,32 +409,60 @@
       <button class="size-btn active" data-dsize="1"><i style="width:11px;height:11px"></i></button>
       <button class="size-btn" data-dsize="2"><i style="width:20px;height:20px"></i></button>
       <div class="spacer"></div>
-      <button class="mini-btn" id="uploadBtn">📥 Carica file</button>
-      <button class="mini-btn" id="urlToggleBtn">🔗 Da URL</button>
       <button class="mini-btn" id="saveLineBtn">💾 Salva in galleria</button>
       <button class="mini-btn danger" id="clearLinesBtn">🗑️ Foglio vuoto</button>
     </div>
-    <div class="url-row hidden" id="urlRow">
-      <input class="url-input" type="url" id="urlInput" inputmode="url" autocomplete="off"
-             spellcheck="false" placeholder="Incolla il link dell'immagine (https://...)">
-      <button class="mini-btn" id="loadUrlBtn">Carica</button>
-      <div class="url-chips" id="recentUrls"></div>
-    </div>
-    <div class="upload-opts">
-      <label><input type="checkbox" id="whitenCheck" checked> Rendi trasparente il bianco</label>
-      <label>Soglia <input type="range" id="thresholdRange" min="190" max="252" value="235"> <span id="thresholdVal">235</span></label>
-      <button class="mini-btn" id="reprocessBtn" hidden>Riapplica all'immagine caricata</button>
-    </div>
-    <input type="file" id="fileInput" accept="image/*" hidden>
   </section>
 </div>
 
 <div class="modal hidden" id="galleryModal">
   <div class="modal-card">
-    <div class="modal-head"><h2>🖼️ I tuoi disegni</h2><div class="spacer"></div><button class="icon-btn" id="closeGallery">✕</button></div>
-    <div class="gallery-grid" id="galleryGrid"></div>
+    <div class="modal-head"><h2>🖼️ Galleria disegni</h2><div class="spacer"></div><button class="icon-btn" id="closeGallery">✕</button></div>
+    <div class="gallery-body">
+      <div class="gallery-tools">
+        <div class="size-row">
+          <button class="mini-btn" id="uploadBtn">📥 Carica immagine</button>
+          <button class="mini-btn" id="urlToggleBtn">🔗 Da URL</button>
+          <div class="spacer"></div>
+          <button class="mini-btn" id="reprocessBtn" hidden>Riapplica all'immagine caricata</button>
+        </div>
+        <div class="url-row hidden" id="urlRow">
+          <input class="url-input" type="url" id="urlInput" inputmode="url" autocomplete="off"
+                 spellcheck="false" placeholder="Incolla il link dell'immagine (https://...)">
+          <button class="mini-btn" id="loadUrlBtn">Carica</button>
+          <div class="url-chips" id="recentUrls"></div>
+        </div>
+        <div class="upload-opts">
+          <label><input type="checkbox" id="whitenCheck" checked> Rendi trasparente il bianco</label>
+          <label>Soglia <input type="range" id="thresholdRange" min="190" max="252" value="235"> <span id="thresholdVal">235</span></label>
+        </div>
+        <div class="sync-box">
+          <div class="sync-head">
+            <span id="syncStatus">☁️ Salvato solo su questo dispositivo</span>
+            <div class="spacer"></div>
+            <button class="mini-btn" id="shareLinkBtn">🔗 Copia link galleria</button>
+            <button class="mini-btn" id="syncSetupBtn">⚙️ Sincronizza</button>
+          </div>
+          <div class="sync-setup hidden" id="syncSetup">
+            <p>Per avere <b>link e immagini sempre uguali su telefono e PC</b>, crea una
+              <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">chiave GitHub</a>
+              con accesso <b>solo al repository <code>colora-con-me</code></b> e permesso
+              <b>Contents: Read and write</b>, poi incollala qui. Resta salvata solo in questo browser
+              (puoi revocarla quando vuoi da GitHub).</p>
+            <div class="controls">
+              <input class="url-input" type="password" id="tokenInput" autocomplete="off"
+                     spellcheck="false" placeholder="Incolla la chiave GitHub (github_pat_...)">
+              <button class="mini-btn" id="saveTokenBtn">Attiva</button>
+              <button class="mini-btn danger" id="removeTokenBtn">Disattiva</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="gallery-grid" id="galleryGrid"></div>
+    </div>
   </div>
 </div>
+<input type="file" id="fileInput" accept="image/*" hidden>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -431,6 +482,13 @@
   const STATE_KEY = 'colora_state_v1';
   const GALLERY_KEY = 'colora_gallery_v1';
   const URLS_KEY = 'colora_urls_v1';
+  const TOKEN_KEY = 'colora_github_token_v1';
+  const SYNC_REPO = 'Zizzo91/colora-con-me';
+  const SYNC_FILE = 'gallery-sync.json';
+  const SYNC_API = 'https://api.github.com/repos/' + SYNC_REPO + '/contents/' + SYNC_FILE;
+  const SYNC_URL = (location.hostname.toLowerCase() === 'zizzo91.github.io')
+    ? location.origin + '/colora-con-me/' + SYNC_FILE
+    : 'https://zizzo91.github.io/colora-con-me/' + SYNC_FILE;
   const BASE_W = 900, BASE_H = 1200;
 
   const stage = document.getElementById('stage');
@@ -449,6 +507,7 @@
     W: BASE_W, H: BASE_H,
     undo: [], redo: [],
     gallery: [], repoFiles: [], recentUrls: [],
+    token: '', syncBusy: false,
     sourceImage: null, sourceName: '', tainted: false,
     whiten: true, threshold: 235
   };
@@ -617,6 +676,7 @@
     state.gallery.unshift(item);
     if (state.gallery.length > 24) state.gallery.length = 24;
     saveGallery();
+    scheduleSyncPush();
     if (!silent) toast('Salvato nella galleria: ' + item.name);
     return item;
   }
@@ -628,9 +688,10 @@
   function saveRecentUrl(url, name) {
     state.recentUrls = state.recentUrls.filter(x => x.url !== url);
     state.recentUrls.unshift({ url, name: name || url });
-    if (state.recentUrls.length > 8) state.recentUrls.length = 8;
+    if (state.recentUrls.length > 40) state.recentUrls.length = 40;
     try { localStorage.setItem(URLS_KEY, JSON.stringify(state.recentUrls)); } catch (e) {}
     renderRecentUrls();
+    scheduleSyncPush();
   }
   function renderRecentUrls() {
     const box = document.getElementById('recentUrls');
@@ -645,6 +706,184 @@
       b.addEventListener('click', () => loadFromUrl(item.url));
       box.appendChild(b);
     });
+  }
+
+  // ===================== Sincronizzazione tra dispositivi (GitHub) =====================
+  let syncTimer = null, pullStamp = 0;
+  function updateSyncStatus() {
+    const el = document.getElementById('syncStatus');
+    el.textContent = state.token ? '☁️ Sincronizzato con GitHub' : '☁️ Salvato solo su questo dispositivo';
+    el.classList.toggle('on', !!state.token);
+  }
+  function b64utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function unb64utf8(b64) {
+    const bytes = Uint8Array.from(atob((b64 || '').replace(/\s/g, '')), c => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+  function downscaleDataUrl(src, maxDim) {
+    return loadImg(src).then(img => {
+      const s = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      if (s === 1) return src;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * s));
+      c.height = Math.max(1, Math.round(img.naturalHeight * s));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/png');
+    });
+  }
+  function mergeRemote(d) {
+    if (!d || typeof d !== 'object') return 0;
+    let added = 0;
+    const known = new Set(state.recentUrls.map(x => x.url));
+    (Array.isArray(d.urls) ? d.urls : []).forEach(x => {
+      const u = x && (typeof x === 'string' ? x : x.url);
+      if (typeof u === 'string' && /^https?:\/\//i.test(u) && !known.has(u)) {
+        known.add(u);
+        state.recentUrls.push({ url: u, name: (x.name || nameFromUrl(u)).slice(0, 40) });
+        added++;
+      }
+    });
+    if (added) {
+      if (state.recentUrls.length > 40) state.recentUrls.length = 40;
+      try { localStorage.setItem(URLS_KEY, JSON.stringify(state.recentUrls)); } catch (e) {}
+      renderRecentUrls();
+    }
+    const ids = new Set(state.gallery.map(x => x.id));
+    (Array.isArray(d.images) ? d.images : []).forEach(x => {
+      if (!x || typeof x.data !== 'string' || !x.data.startsWith('data:image/')) return;
+      const id = x.id || ('s' + added + x.name);
+      if (ids.has(id)) return;
+      ids.add(id);
+      state.gallery.push({
+        id, name: (x.name || 'Disegno condiviso').slice(0, 40),
+        w: x.w || 900, h: x.h || 1200,
+        data: x.data, thumb: x.thumb || x.data
+      });
+      added++;
+    });
+    if (state.gallery.length > 24) {
+      state.gallery.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+      state.gallery.length = 24;
+      saveGallery();
+    }
+    return added;
+  }
+  async function syncPull(quiet) {
+    const now = Date.now();
+    if (pullStamp && now - pullStamp < 6000) return;
+    pullStamp = now;
+    try {
+      const r = await fetch(SYNC_URL + '?t=' + now, { cache: 'no-store' });
+      if (!r.ok) return;
+      const added = mergeRemote(await r.json());
+      if (added) {
+        renderGallery();
+        if (!quiet) toast('Galleria aggiornata dagli altri dispositivi');
+      }
+    } catch (e) { /* offline o file non ancora creato */ }
+  }
+  async function buildSyncPayload(remote) {
+    const urls = state.recentUrls.slice();
+    (remote && Array.isArray(remote.urls) ? remote.urls : []).forEach(x => {
+      const u = x && (typeof x === 'string' ? x : x.url);
+      if (typeof u === 'string' && /^https?:\/\//i.test(u) && !urls.some(y => y.url === u)) {
+        urls.push({ url: u, name: (x.name || nameFromUrl(u)).slice(0, 40) });
+      }
+    });
+    const images = [], seen = new Set();
+    const budget = 700 * 1024; // margine sotto il limite del Contents API di GitHub
+    let size = JSON.stringify({ v: 1, urls: urls.slice(0, 40), images }).length;
+    for (const item of state.gallery) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      let data, thumb;
+      try { data = await downscaleDataUrl(item.data, 600); thumb = await downscaleDataUrl(item.thumb || item.data, 180); }
+      catch (e) { continue; }
+      const entry = { id: item.id, name: item.name, w: item.w, h: item.h, data, thumb };
+      const cost = JSON.stringify(entry).length + 1;
+      if (size + cost > budget) break;
+      size += cost;
+      images.push(entry);
+    }
+    return { v: 1, urls: urls.slice(0, 40), images, updated: Date.now() };
+  }
+  function scheduleSyncPush() {
+    if (!state.token) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncPush(), 1200);
+  }
+  async function syncPush(retry) {
+    if (!state.token || state.syncBusy) return;
+    state.syncBusy = true;
+    try {
+      const headers = {
+        Authorization: 'Bearer ' + state.token,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+      let sha = null, remote = null;
+      const cur = await fetch(SYNC_API, { headers, cache: 'no-store' });
+      if (cur.ok) {
+        const j = await cur.json();
+        sha = j.sha;
+        try { remote = JSON.parse(unb64utf8(j.content)); } catch (e) {}
+      } else if (cur.status !== 404) throw new Error('HTTP ' + cur.status);
+      const payload = await buildSyncPayload(remote);
+      const body = { message: 'Aggiorna galleria condivisa', content: b64utf8(JSON.stringify(payload)) };
+      if (sha) body.sha = sha;
+      const put = await fetch(SYNC_API, { method: 'PUT', headers, body: JSON.stringify(body) });
+      if (put.ok) {
+        updateSyncStatus();
+        return true;
+      }
+      if (put.status === 409 && !retry) { state.syncBusy = false; return syncPush(true); }
+      if (put.status === 401 || put.status === 403) {
+        toast('Chiave GitHub non valida: controlla il permesso Contents: Read and write');
+        return false;
+      }
+      throw new Error('HTTP ' + put.status);
+    } catch (e) {
+      syncStatus('⚠️ Sync non riuscita (ci riprova all\'apertura)', false);
+      return false;
+    } finally { state.syncBusy = false; }
+  }
+  function shareLink() {
+    const urls = state.recentUrls.map(x => x.url).slice(0, 40);
+    const hash = '#g=' + b64utf8(JSON.stringify(urls)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const link = location.origin + location.pathname + hash;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link)
+        .then(() => toast('Link della galleria copiato: aprilo sull\'altro dispositivo'))
+        .catch(() => prompt('Copia questo link e aprilo sull\'altro dispositivo:', link));
+    } else prompt('Copia questo link e aprilo sull\'altro dispositivo:', link);
+  }
+  function importShareHash() {
+    const m = location.hash.match(/^#g=([A-Za-z0-9_-]+)$/);
+    if (!m) return;
+    try {
+      const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      const urls = JSON.parse(unb64utf8(b64));
+      if (!Array.isArray(urls)) return;
+      const known = new Set(state.recentUrls.map(x => x.url));
+      let added = 0;
+      urls.forEach(u => {
+        if (typeof u === 'string' && /^https?:\/\//i.test(u) && !known.has(u)) {
+          known.add(u);
+          state.recentUrls.unshift({ url: u, name: nameFromUrl(u) });
+          added++;
+        }
+      });
+      if (state.recentUrls.length > 40) state.recentUrls.length = 40;
+      try { localStorage.setItem(URLS_KEY, JSON.stringify(state.recentUrls)); } catch (e) {}
+      renderRecentUrls();
+      history.replaceState(null, '', location.pathname + location.search);
+      if (added) { toast('Galleria importata: ' + added + ' link'); scheduleSyncPush(); }
+    } catch (e) {}
   }
 
   // ===================== Disegno a mano / pennello =====================
@@ -904,8 +1143,8 @@
         addCurrentToGallery(name, true);
         toast('Immagine caricata e salvata nella galleria');
       }
-      document.getElementById('urlRow').classList.add('hidden');
       document.getElementById('urlInput').value = '';
+      renderGallery();
     } catch (e) {
       toast('Non riesco a aprire questa immagine: controlla il link o carica il file');
     } finally {
@@ -1268,6 +1507,7 @@
             if (!confirm('Eliminare "' + item.name + '" dalla galleria?')) return;
             state.gallery.splice(idx, 1);
             saveGallery();
+            scheduleSyncPush();
             renderGallery();
           }
         ));
@@ -1293,6 +1533,7 @@
           state.recentUrls.splice(idx, 1);
           try { localStorage.setItem(URLS_KEY, JSON.stringify(state.recentUrls)); } catch (e) {}
           renderRecentUrls();
+          scheduleSyncPush();
           renderGallery();
         });
         chip.appendChild(del);
@@ -1307,11 +1548,39 @@
     }
   }
   const galleryModal = document.getElementById('galleryModal');
-  function openGallery() { renderGallery(); galleryModal.classList.remove('hidden'); }
+  function openGallery() { renderGallery(); galleryModal.classList.remove('hidden'); syncPull(true); }
   function closeGallery() { galleryModal.classList.add('hidden'); }
   document.getElementById('galleryBtn').addEventListener('click', openGallery);
   document.getElementById('closeGallery').addEventListener('click', closeGallery);
   galleryModal.addEventListener('click', e => { if (e.target === galleryModal) closeGallery(); });
+
+  // pannello sincronizzazione
+  document.getElementById('syncSetupBtn').addEventListener('click', () => {
+    const box = document.getElementById('syncSetup');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) document.getElementById('tokenInput').value = state.token;
+  });
+  document.getElementById('saveTokenBtn').addEventListener('click', async () => {
+    const t = document.getElementById('tokenInput').value.trim();
+    if (!t) { toast('Incolla prima la chiave GitHub'); return; }
+    state.token = t;
+    try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+    updateSyncStatus();
+    document.getElementById('syncSetup').classList.add('hidden');
+    toast('Sincronizzazione attivata: invio della galleria…');
+    await syncPull(true);
+    const ok = await syncPush();
+    if (ok) toast('Galleria sincronizzata con GitHub');
+  });
+  document.getElementById('removeTokenBtn').addEventListener('click', () => {
+    state.token = '';
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    document.getElementById('tokenInput').value = '';
+    document.getElementById('syncSetup').classList.add('hidden');
+    updateSyncStatus();
+    toast('Sincronizzazione disattivata su questo dispositivo');
+  });
+  document.getElementById('shareLinkBtn').addEventListener('click', shareLink);
 
   // ===================== Interfaccia =====================
   function setMode(mode) {
@@ -1459,14 +1728,18 @@
   // ===================== Avvio =====================
   loadGallery();
   loadRecentUrls();
+  importShareHash();
   renderRecentUrls();
+  try { state.token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+  updateSyncStatus();
   loadAutoState();
   setMode('color');
   probeRepoDrawings();
+  syncPull(true);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('service-worker.js', { scope: './' }).catch(() => {});
   }
-  window.COLORA = { state, PRESETS, loadPreset, loadFromUrl, undo, redo, bucketFill }; // per debug in console
+  window.COLORA = { state, PRESETS, loadPreset, loadFromUrl, undo, redo, bucketFill, syncPull, syncPush, shareLink }; // per debug in console
 })();
 </script>
 </body>

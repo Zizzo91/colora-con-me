@@ -1,5 +1,5 @@
 // Colora con me — Service Worker per PWA offline
-const CACHE = 'colora-v1';
+const CACHE = 'colora-v2';
 
 // File sempre presenti
 const CORE = [
@@ -44,6 +44,11 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
+  // Il file di sincronizzazione va sempre letto dalla rete, mai dalla cache offline
+  if (url.pathname.endsWith('/gallery-sync.json')) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then(cached => {
